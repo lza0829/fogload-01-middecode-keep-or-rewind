@@ -1,0 +1,13 @@
+{
+  "nn": "01",
+  "stem": "01-middecode-keep-or-rewind",
+  "arms": [
+    "midcut_keep_prefix",
+    "midcut_rewind_full"
+  ],
+  "labels": {
+    "midcut_keep_prefix": "保留前缀",
+    "midcut_rewind_full": "整段回卷"
+  },
+  "fixture": "midcut"
+}
