@@ -3,25 +3,30 @@
 from __future__ import annotations
 
 from engine.catalog import get_sample
-from engine.dynamic_trace import run_dynamic
+from engine.live import current_bundle
 from engine.payload_recover import recover
 from engine.present import lines_of, table, view
 from engine.static_scan import scan_sample
 
 
-def compare_paths(sample_id: str) -> dict:
+def compare_paths(sample_id: str, dynamic: dict | None = None) -> dict:
     meta = get_sample(sample_id)
     static = scan_sample(sample_id)
-    dyn = run_dynamic(sample_id)
+    dyn = dynamic if dynamic is not None else current_bundle(sample_id)
     rec = recover(sample_id, dynamic=dyn)
 
     static_fail = bool(static.get("static_failed"))
     dyn_ok = bool(dyn.get("ok"))
     rec_ok = bool(rec.get("ok"))
 
+    if dyn.get("state") == "cut":
+        dyn_cell = "中断（按裁决收口）"
+    else:
+        dyn_cell = "成功" if dyn_ok else "失败"
+
     summary = (
         f"{meta['name']} 对照：静态{'失败' if static_fail else '不应通过'}，"
-        f"动态{'成功' if dyn_ok else '失败'}，还原{'对齐' if rec_ok else '未齐'}"
+        f"动态{dyn_cell}，还原{'对齐' if rec_ok else '未齐'}"
     )
     out = view(
         "失败对照",
@@ -35,7 +40,7 @@ def compare_paths(sample_id: str) -> dict:
             ["路径", "结果", "说明"],
             [
                 ["静态扫读", "失败" if static_fail else "异常通过", static.get("summary", "")],
-                ["动态调试迹", "成功" if dyn_ok else "失败", dyn.get("summary", "")],
+                ["动态调试迹", dyn_cell, dyn.get("summary", "")],
                 ["荷载还原", "对齐" if rec_ok else "不对齐", rec.get("summary", "")],
             ],
         ),
@@ -47,6 +52,8 @@ def compare_paths(sample_id: str) -> dict:
             "static_failed": static_fail,
             "dynamic_ok": dyn_ok,
             "recover_ok": rec_ok,
+            "state": dyn.get("state"),
+            "active_arm": dyn.get("active_arm"),
         }
     )
     return out

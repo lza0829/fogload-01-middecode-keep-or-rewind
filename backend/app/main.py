@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 from typing import Any, Optional
@@ -16,6 +17,7 @@ from engine.catalog import SAMPLES, get_sample, list_samples_view
 from engine.dynamic_trace import run_dynamic
 from engine.fail_compare import compare_paths
 from engine.keypoint import compare_keypoints
+from engine.live import current_bundle
 from engine.memslice import slices_for
 from engine.payload_recover import recover
 from engine.paths import ROOT, SRC_DIR
@@ -45,10 +47,18 @@ def ui_only(payload: dict) -> dict:
     # 合取报告纯文本
     if payload.get("report"):
         out["report"] = payload["report"]
-    # 仅放行少量布尔供角标，不放嵌套对象
-    for k in ("ok", "static_failed"):
+    # 仅放行少量布尔与标量供角标，不放嵌套对象
+    for k in ("ok", "static_failed", "partial", "residual_present"):
         if k in payload:
             out[k] = bool(payload[k])
+    if payload.get("active_arm"):
+        out["active_arm"] = str(payload["active_arm"])
+    if payload.get("state"):
+        out["state"] = str(payload["state"])
+    if payload.get("visible_stages") is not None:
+        out["visible_stages"] = [str(s) for s in payload.get("visible_stages") or []]
+    if payload.get("visible_keypoints") is not None:
+        out["visible_keypoints"] = [str(s) for s in payload.get("visible_keypoints") or []]
     return out
 
 
@@ -99,7 +109,7 @@ def api_dynamic(sample_id: str = Query("alpha")):
         get_sample(sample_id)
     except KeyError as exc:
         raise HTTPException(404, "样本不存在") from exc
-    return ui_only(run_dynamic(sample_id))
+    return ui_only(current_bundle(sample_id))
 
 
 @app.get("/api/payload")
@@ -136,6 +146,33 @@ def api_contrast(sample_id: str = Query("alpha")):
     except KeyError as exc:
         raise HTTPException(404, "样本不存在") from exc
     return ui_only(compare_paths(sample_id))
+
+
+@app.post("/api/midcut")
+def api_midcut(sample_id: str = Query("alpha"), stage: Optional[str] = None):
+    """中断注入：在指定阶段完整落盘后停手，再把本样本当前账收口成页面可读。"""
+    try:
+        get_sample(sample_id)
+    except KeyError as exc:
+        raise HTTPException(404, "样本不存在") from exc
+    from engine.midcut import forced_cut_stage  # 仅用于前台提示
+
+    target = stage or forced_cut_stage(sample_id) or "default"
+    prev = os.environ.get("FOGLOAD_FORCE_MIDCUT")
+    os.environ["FOGLOAD_FORCE_MIDCUT"] = target
+    try:
+        # 注入必须真跑一次，不允许拿旧账冒充中断结果。
+        run_dynamic(sample_id)
+    finally:
+        if prev is None:
+            os.environ.pop("FOGLOAD_FORCE_MIDCUT", None)
+        else:
+            os.environ["FOGLOAD_FORCE_MIDCUT"] = prev
+    bundle = current_bundle(sample_id)
+    body = ui_only(bundle)
+    body["title"] = "中断注入"
+    body["summary"] = f"{sample_id} 已在 {target} 注入中断；{bundle.get('summary') or ''}"
+    return body
 
 
 

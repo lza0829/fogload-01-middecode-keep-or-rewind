@@ -25,7 +25,13 @@ const NAV = [
   ["/contrast", "失败对照"],
 ];
 
+const ARM_LABEL = {
+  midcut_keep_prefix: "保留前缀",
+  midcut_rewind_full: "整段回卷",
+};
+
 function Board({ title, data, err, busy, onRefresh, extra }) {
+  const visible = data?.visible_stages;
   return (
     <section className="board">
       <div className="toolbar">
@@ -39,9 +45,24 @@ function Board({ title, data, err, busy, onRefresh, extra }) {
       {err && <p className="err">{err}</p>}
       {data?.ok === true && <span className="badge ok">通过</span>}
       {data?.ok === false && <span className="badge bad">未通过</span>}
+      {data?.state === "cut" && (
+        <span className="badge bad" style={{ marginLeft: 8 }}>
+          半截收口
+        </span>
+      )}
       {data?.static_failed === true && (
         <span className="badge ok" style={{ marginLeft: 8 }}>
           静态失败面成立
+        </span>
+      )}
+      {data?.active_arm && (
+        <span className="badge" style={{ marginLeft: 8 }}>
+          裁决：{ARM_LABEL[data.active_arm] || data.active_arm}
+        </span>
+      )}
+      {Array.isArray(visible) && (
+        <span className="badge" style={{ marginLeft: 8 }}>
+          可见阶段：{visible.length ? visible.join(" / ") : "（空）"}
         </span>
       )}
       <h2 style={{ fontFamily: "var(--font-display)", margin: "0.6rem 0 0.4rem" }}>{data?.title || title}</h2>
@@ -128,6 +149,38 @@ function SamplePage({ endpoint, title }) {
   const { sampleId } = useContext(SampleCtx);
   const { data, err, busy, load } = useUi(`${endpoint}?sample_id=${sampleId}`, [sampleId]);
   return <Board title={title} data={data} err={err} busy={busy} onRefresh={load} />;
+}
+
+function DynamicPage() {
+  const { sampleId } = useContext(SampleCtx);
+  const { data, err, busy, load } = useUi(`/api/dynamic?sample_id=${sampleId}`, [sampleId]);
+  const [injecting, setInjecting] = useState(false);
+  return (
+    <Board
+      title="动态调试迹"
+      data={data}
+      err={err}
+      busy={busy || injecting}
+      onRefresh={load}
+      extra={
+        <button
+          type="button"
+          disabled={busy || injecting}
+          onClick={async () => {
+            setInjecting(true);
+            try {
+              await api(`/api/midcut?sample_id=${sampleId}`, { method: "POST", body: "{}" });
+              await load();
+            } finally {
+              setInjecting(false);
+            }
+          }}
+        >
+          注入中断
+        </button>
+      }
+    />
+  );
 }
 
 
@@ -238,7 +291,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<SamplesPage />} />
           <Route path="/static" element={<SamplePage endpoint="/api/static" title="静态扫读" />} />
-          <Route path="/dynamic" element={<SamplePage endpoint="/api/dynamic" title="动态调试迹" />} />
+          <Route path="/dynamic" element={<DynamicPage />} />
           <Route path="/payload" element={<SamplePage endpoint="/api/payload" title="荷载还原" />} />
           <Route path="/keypoints" element={<SamplePage endpoint="/api/keypoints" title="关键点对读" />} />
           <Route path="/memslice" element={<SamplePage endpoint="/api/memslice" title="内存切片" />} />

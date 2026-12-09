@@ -1,3 +1,5 @@
+"""裁决选择：两档纪律各自是一个 handler 模块，收口逻辑统一由 engine.midcut_resolve 执行。"""
+
 from __future__ import annotations
 
 import importlib
@@ -44,7 +46,13 @@ def apply_to_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
     out["policy_reason"] = reason
     if not ok:
         out["ok"] = False
+        out["policy_applied"] = False
+        out["active_arm"] = None
         return out
     arm = read_dial().get("arm")
     mod = importlib.import_module(f"engine.policies.{arm}.handler")
-    return mod.apply(out)
+    applied = mod.apply(out)
+    applied["policy_ready"] = True
+    applied["policy_reason"] = reason
+    applied["active_arm"] = arm
+    return applied

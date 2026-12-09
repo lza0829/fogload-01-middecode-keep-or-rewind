@@ -4,6 +4,18 @@ from __future__ import annotations
 
 from typing import Any, Iterable, List, Sequence
 
+# 两档纪律对外统一的措辞，避免阶段表与还原页各说各话。
+ARM_PHRASES = {
+    "midcut_keep_prefix": "保留前缀",
+    "midcut_rewind_full": "整段回卷",
+}
+
+
+def arm_phrase(arm: str | None) -> str:
+    if not arm:
+        return "未选定裁决"
+    return ARM_PHRASES.get(arm, arm)
+
 
 def lines_of(*parts: str) -> List[str]:
     return [p for p in parts if p]
